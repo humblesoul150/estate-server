@@ -5,6 +5,13 @@ const Users = require("../models/user");
 const PasswordResetToken = require("../models/passwordResetToken");
 const logger = require("../configs/logger");
 const Properties = require("../models/property");
+const {
+  ACCOUNT_BANNED_CODE,
+  ACCOUNT_BANNED_MESSAGE,
+} = require("../utils/accountBan");
+const {
+  getPortfolioAppIntegrations,
+} = require("../utils/portfolioAppIntegrations");
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY;
 const resend = RESEND_API_KEY ? new Resend(RESEND_API_KEY) : null;
@@ -337,12 +344,16 @@ exports.registerUser = async (req, res) => {
       });
     }
 
+    const portfolioAppIntegrations = getPortfolioAppIntegrations();
     const newUser = new Users({
       firstName: normalizedFirstName,
       lastName: normalizedLastName,
       email: normalizedEmail,
       password: await bcrypt.hash(normalizedPassword, 10),
       role: accountRole,
+      portfolioAppId: portfolioAppIntegrations.length === 1
+        ? portfolioAppIntegrations[0].portfolioAppId
+        : null,
       nin: normalizedNin || undefined,
       dob: normalizedDob,
       gender: normalizedGender,
@@ -415,7 +426,6 @@ exports.loginUser = async (req, res) => {
         .json({ message: "Identifier and password are required" });
     }
 
-    console.log("Login request received with identifier:", req.body);
     const user = await Users.findOne({
       $or: [{ email: identifier }, { phoneNumber: identifier }],
     }).select("+password");
@@ -429,6 +439,13 @@ exports.loginUser = async (req, res) => {
     if (!isMatch) {
       return res.status(400).json({ message: "Invalid credentials" });
     }
+    if (user.isBanned?.status) {
+      return res.status(403).json({
+        code: ACCOUNT_BANNED_CODE,
+        message: ACCOUNT_BANNED_MESSAGE,
+      });
+    }
+
     const token = jwt.sign(
       { userId: user._id, email: user.email, role: user.role },
       process.env.JWT_SECRET,
@@ -458,7 +475,7 @@ exports.loginUser = async (req, res) => {
       user: userData,
     });
   } catch (error) {
-    res.status(500).json({ message: "Server error", error: error.message });
-    console.error("Error in loginUser:", error);
+    logger.error("User login failed", { message: error.message });
+    res.status(500).json({ message: "Unable to sign in right now" });
   }
 };

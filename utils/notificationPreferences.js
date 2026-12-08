@@ -12,6 +12,8 @@ const DEFAULT_NOTIFICATION_PREFERENCES = Object.freeze({
   customerCareRequests: true,
   ownerPropertyReviews: true,
   ownerPropertySaves: true,
+  ownerPropertyStatusUpdates: true,
+  adminPropertySubmissions: true,
   promotionalEmails: false,
   savedSearchFrequency: "daily",
 });
@@ -34,13 +36,22 @@ const CLIENT_FIELDS = [
   "savedSearchFrequency",
 ];
 
-const OWNER_FIELDS = ["ownerPropertyReviews", "ownerPropertySaves"];
-const ADMIN_FIELDS = ["messageAndViewingUpdates", "customerCareRequests"];
-
+const OWNER_FIELDS = [
+  "ownerPropertyReviews",
+  "ownerPropertySaves",
+  "ownerPropertyStatusUpdates",
+];
+const ADMIN_FIELDS = [
+  "messageAndViewingUpdates",
+  "customerCareRequests",
+  "adminPropertySubmissions",
+];
 const ROLE_RESTRICTED_FIELDS = {
   ownerPropertyReviews: ["landlord", "propertyManager"],
   ownerPropertySaves: ["landlord", "propertyManager"],
+  ownerPropertyStatusUpdates: ["landlord", "propertyManager"],
   customerCareRequests: ["admin"],
+  adminPropertySubmissions: ["admin"],
 };
 
 const getApplicableNotificationFields = (role) => {

@@ -12,6 +12,15 @@ const {
   serializeNotificationPreferences,
   validateNotificationPreferencePatch,
 } = require("../utils/notificationPreferences");
+const {
+  enqueueNotificationEvent,
+  withSession,
+  withNotificationTransaction,
+} = require("../utils/notificationOutbox");
+const logger = require("../configs/logger");
+const {
+  findPortfolioAppIntegration,
+} = require("../utils/portfolioAppIntegrations");
 
 const uploadBuffer = (buffer, options) =>
   new Promise((resolve, reject) => {
@@ -345,17 +354,40 @@ exports.updateProfile = async (req, res) => {
 
 exports.getSavedProperties = async (req, res) => {
   try {
-    const user = await Users.findById(req.user.userId).populate("saved");
+    const user = await Users.findById(req.user.userId).select("saved");
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
 
-    const savedPropertyIds = user.saved.map((property) => String(property._id));
+    const savedIds = user.saved || [];
+    const properties = await Properties.find({ _id: { $in: savedIds } });
+    const propertiesById = new Map(
+      properties.map((property) => [String(property._id), property]),
+    );
+    const savedProperties = savedIds
+      .map((propertyId) => propertiesById.get(String(propertyId)))
+      .filter(Boolean);
+    const resolvedIds = new Set(
+      savedProperties.map((property) => String(property._id)),
+    );
+    const staleIds = savedIds.filter(
+      (propertyId) => !resolvedIds.has(String(propertyId)),
+    );
+    if (staleIds.length) {
+      await Users.updateOne(
+        { _id: user._id },
+        { $pull: { saved: { $in: staleIds } } },
+      );
+    }
+
+    const savedPropertyIds = savedProperties.map((property) =>
+      String(property._id),
+    );
     return res.status(200).json({
       success: true,
       savedPropertyIds,
       savedCount: savedPropertyIds.length,
-      properties: user.saved,
+      properties: savedProperties,
     });
   } catch (error) {
     console.error("Error fetching saved properties:", error.message);
@@ -592,7 +624,7 @@ exports.updateNotificationPreferences = async (req, res) => {
   }
 };
 
-exports.toggleSavedProperty = async (req, res) => {
+const updateSavedProperty = async (req, res, desiredSaved) => {
   try {
     const propertyId = req.params.propertyId;
 
@@ -600,39 +632,73 @@ exports.toggleSavedProperty = async (req, res) => {
       return res.status(400).json({ message: "Invalid property id" });
     }
 
-    const property = await Properties.findById(propertyId);
-    if (!property) {
-      return res.status(404).json({ message: "Property not found" });
-    }
-    if (String(property.ownerId) === String(req.user.userId)) {
-      return res
-        .status(403)
-        .json({ message: "You cannot save your own property" });
-    }
+    const result = await withNotificationTransaction(async (session) => {
+      const property = await withSession(
+        Properties.findById(propertyId),
+        session,
+      );
+      if (!property) {
+        return res.status(404).json({ message: "Property not found" });
+      }
+      if (String(property.ownerId) === String(req.user.userId)) {
+        return res
+          .status(403)
+          .json({ message: "You cannot save your own property" });
+      }
 
-    const user = await Users.findById(req.user.userId);
-    if (!user) {
-      return res.status(404).json({ message: "User not found" });
-    }
+      const user = await withSession(Users.findById(req.user.userId), session);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
 
-    const savedIds = user.saved.map((id) => String(id));
-    const isSaved = savedIds.includes(propertyId);
-    const nextSavedIds = toggleSavedPropertyIds(savedIds, propertyId);
+      const savedIds = user.saved.map((id) => String(id));
+      const isSaved = savedIds.includes(propertyId);
+      const nextSaved = desiredSaved ?? !isSaved;
 
-    user.saved = nextSavedIds.map((id) => new mongoose.Types.ObjectId(id));
-    await user.save();
+      if (nextSaved !== isSaved) {
+        if (nextSaved) {
+          user.saved.addToSet(property._id);
+        } else {
+          user.saved.pull(property._id);
+        }
+        await user.save({ session });
+      }
+      if (nextSaved && !isSaved) {
+        const savedAt = user.updatedAt?.getTime?.() || Date.now();
+        await enqueueNotificationEvent(session, {
+          eventKey: `property-saved:${String(property._id)}:${String(user._id)}:${savedAt}`,
+          type: "property_saved",
+          payload: {
+            property: {
+              _id: property._id,
+              ownerId: property.ownerId,
+              name: property.name,
+            },
+            saverId: String(user._id),
+            savedAt,
+          },
+        });
+      }
 
-    return res.status(200).json({
-      success: true,
-      saved: !isSaved,
-      savedPropertyIds: user.saved.map((id) => String(id)),
-      savedCount: user.saved.length,
-    });
+      return {
+        success: true,
+        saved: nextSaved,
+        savedPropertyIds: user.saved.map((id) => String(id)),
+        savedCount: user.saved.length,
+      };
+    }, req.app);
+    if (result === res) return res;
+    return res.status(200).json(result);
   } catch (error) {
-    console.error("Error toggling saved property:", error.message);
+    console.error("Error updating saved property:", error.message);
     return res.status(500).json({ message: "Unable to update saved property" });
   }
 };
+
+exports.toggleSavedProperty = (req, res) =>
+  updateSavedProperty(req, res, null);
+exports.saveProperty = (req, res) => updateSavedProperty(req, res, true);
+exports.unsaveProperty = (req, res) => updateSavedProperty(req, res, false);
 
 exports.getPublicProfile = async (req, res) => {
   try {
@@ -814,5 +880,49 @@ exports.deleteAccount = async (req, res) => {
     return res.status(500).json({ message: "Unable to delete account" });
   } finally {
     await session.endSession();
+  }
+};
+
+exports.assignPortfolioApp = async (req, res) => {
+  const { userId } = req.params;
+  const appId = req.body?.appId;
+  if (
+    !mongoose.isValidObjectId(userId) ||
+    !req.body ||
+    typeof req.body !== "object" ||
+    Array.isArray(req.body) ||
+    Object.keys(req.body).some((key) => key !== "appId") ||
+    !(appId === null || (typeof appId === "string" && mongoose.isValidObjectId(appId)))
+  ) {
+    return res.status(400).json({ message: "A valid user ID and appId are required." });
+  }
+
+  try {
+    const actor = await Users.findById(req.user?.userId).select("role").lean();
+    if (actor?.role !== "admin") {
+      return res.status(403).json({ message: "Administrator access is required." });
+    }
+
+    if (appId && !findPortfolioAppIntegration(appId)) {
+      return res.status(400).json({
+        message: "The appId is not configured in the Portfolio app integrations.",
+      });
+    }
+
+    const user = await Users.findByIdAndUpdate(
+      userId,
+      { $set: { portfolioAppId: appId } },
+      { new: true, runValidators: true },
+    ).select("_id portfolioAppId");
+    if (!user) return res.status(404).json({ message: "User not found." });
+
+    return res.status(200).json({
+      success: true,
+      userId: String(user._id),
+      portfolioAppId: user.portfolioAppId ? String(user.portfolioAppId) : null,
+    });
+  } catch (error) {
+    logger.error("Portfolio app assignment failed", { message: error.message });
+    return res.status(500).json({ message: "Unable to update the user's app assignment." });
   }
 };

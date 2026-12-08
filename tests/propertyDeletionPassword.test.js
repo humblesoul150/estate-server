@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const { test } = require("node:test");
+const { after, test } = require("node:test");
 const bcrypt = require("bcryptjs");
 const mongoose = require("mongoose");
 const { deleteMarketplaceProperty } = require("../controllers/propertyController");
@@ -7,6 +7,7 @@ const { verifyCurrentPassword } = require("../controllers/userController");
 const Property = require("../models/property");
 const Listing = require("../models/listing");
 const Users = require("../models/user");
+after(require("./helpers/mockNotificationTransactions")());
 
 const response = () => ({
   statusCode: 200,
@@ -48,6 +49,7 @@ test("marketplace deletion verifies the password before deleting property data",
     findOwnedProperty: Property.findOne,
     deleteProperty: Property.deleteOne,
     deleteListings: Listing.deleteMany,
+    updateSavedUsers: Users.updateMany,
   };
   const passwordHash = await bcrypt.hash("correct-password", 4);
   const propertyId = new mongoose.Types.ObjectId().toString();
@@ -70,6 +72,7 @@ test("marketplace deletion verifies the password before deleting property data",
     listingDeletes += 1;
     return { deletedCount: 1 };
   };
+  Users.updateMany = async () => {};
 
   try {
     const invalidResponse = response();
@@ -110,6 +113,7 @@ test("marketplace deletion verifies the password before deleting property data",
     Property.findOne = originals.findOwnedProperty;
     Property.deleteOne = originals.deleteProperty;
     Listing.deleteMany = originals.deleteListings;
+    Users.updateMany = originals.updateSavedUsers;
   }
 });
 
@@ -119,6 +123,7 @@ test("marketplace deletion cannot delete another user's property", async () => {
     findOwnedProperty: Property.findOne,
     deleteProperty: Property.deleteOne,
     deleteListings: Listing.deleteMany,
+    updateSavedUsers: Users.updateMany,
   };
   const passwordHash = await bcrypt.hash("correct-password", 4);
   const propertyId = new mongoose.Types.ObjectId().toString();
@@ -139,6 +144,7 @@ test("marketplace deletion cannot delete another user's property", async () => {
   Listing.deleteMany = async () => {
     listingDeletes += 1;
   };
+  Users.updateMany = async () => {};
 
   try {
     const res = response();
@@ -160,5 +166,6 @@ test("marketplace deletion cannot delete another user's property", async () => {
     Property.findOne = originals.findOwnedProperty;
     Property.deleteOne = originals.deleteProperty;
     Listing.deleteMany = originals.deleteListings;
+    Users.updateMany = originals.updateSavedUsers;
   }
 });

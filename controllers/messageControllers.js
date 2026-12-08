@@ -5,6 +5,11 @@ const Message = require("../models/message");
 const Property = require("../models/property");
 const cloudinary = require("../configs/cloudinary");
 const logger = require("../configs/logger");
+const {
+  enqueueNotificationEvent,
+  withSession,
+  withNotificationTransaction,
+} = require("../utils/notificationOutbox");
 
 const isPlatformAdmin = (user) => user?.role === "admin";
 const sameId = (left, right) => String(left) === String(right);
@@ -93,62 +98,97 @@ const createAndEmitMessage = async ({
       : conversation.supportUser)
     : conversation.participants.find((participant) => !sameId(participant, senderId));
 
-  const existing = await Message.findOne({
-    conversation: conversation._id,
-    sender: senderId,
-    clientMessageId,
-  });
-  if (existing) return { message: existing, duplicate: true };
-
-  let replyMessage = null;
-  if (replyTo) {
-    if (!mongoose.isValidObjectId(replyTo)) {
-      const error = new Error("Invalid reply message.");
-      error.status = 400;
-      throw error;
-    }
-    replyMessage = await Message.findOne({
-      _id: replyTo,
+  const result = await withNotificationTransaction(async (session) => {
+    const existing = await withSession(Message.findOne({
       conversation: conversation._id,
-    });
-    if (!replyMessage) {
-      const error = new Error("Reply target is not in this conversation.");
-      error.status = 400;
-      throw error;
+      sender: senderId,
+      clientMessageId,
+    }), session);
+    if (existing) {
+      await enqueueNotificationEvent(session, {
+        eventKey: `message:${String(existing._id)}`,
+        type: "message_received",
+        payload: {
+          conversation: {
+            type: conversation.type,
+            participants: conversation.participants,
+            property: conversation.property,
+          },
+          message: { _id: existing._id },
+          senderId,
+          receiverId: receiver || null,
+        },
+      });
+      return { message: existing, duplicate: true };
     }
-  }
 
-  const message = await Message.create({
-    conversation: conversation._id,
-    sender: senderId,
-    receiver: receiver || null,
-    clientMessageId,
-    text,
-    messageType,
-    attachment,
-    replyTo: replyMessage?._id || null,
-    status: "sent",
-  });
+    let replyMessage = null;
+    if (replyTo) {
+      if (!mongoose.isValidObjectId(replyTo)) {
+        const error = new Error("Invalid reply message.");
+        error.status = 400;
+        throw error;
+      }
+      replyMessage = await withSession(Message.findOne({
+        _id: replyTo,
+        conversation: conversation._id,
+      }), session);
+      if (!replyMessage) {
+        const error = new Error("Reply target is not in this conversation.");
+        error.status = 400;
+        throw error;
+      }
+    }
 
-  const restoreIds = receiver ? [senderId, String(receiver)] : [senderId];
-  const update = {
-    $set: {
-      lastMessage: message._id,
-      lastMessageAt: message.createdAt,
-    },
-    $pull: { archivedBy: { $in: restoreIds } },
-  };
-  if (receiver) {
-    update.$inc = { [`unreadCount.${String(receiver)}`]: 1 };
-  } else if (conversation.type === "support") {
-    update.$inc = { supportUnreadCount: 1 };
-  }
-  await Conversation.updateOne({ _id: conversation._id }, update);
+    const [message] = await Message.create([{
+      conversation: conversation._id,
+      sender: senderId,
+      receiver: receiver || null,
+      clientMessageId,
+      text,
+      messageType,
+      attachment,
+      replyTo: replyMessage?._id || null,
+      status: "sent",
+    }], { session });
 
+    const restoreIds = receiver ? [senderId, String(receiver)] : [senderId];
+    const update = {
+      $set: {
+        lastMessage: message._id,
+        lastMessageAt: message.createdAt,
+      },
+      $pull: { archivedBy: { $in: restoreIds } },
+    };
+    if (receiver) {
+      update.$inc = { [`unreadCount.${String(receiver)}`]: 1 };
+    } else if (conversation.type === "support") {
+      update.$inc = { supportUnreadCount: 1 };
+    }
+    await Conversation.updateOne({ _id: conversation._id }, update, { session });
+    await enqueueNotificationEvent(session, {
+      eventKey: `message:${String(message._id)}`,
+      type: "message_received",
+      payload: {
+        conversation: {
+          type: conversation.type,
+          participants: conversation.participants,
+          property: conversation.property,
+        },
+        message: { _id: message._id },
+        senderId,
+        receiverId: receiver || null,
+      },
+    });
+    return { message, duplicate: false };
+  }, req.app);
+  const { message, duplicate } = result;
   await message.populate("replyTo", "sender text messageType attachment deleted deletedAt");
-  req.app.get("io")?.to(conversationRoom(conversation._id)).emit("message:new", message);
-  emitConversationUpdated(req, conversation);
-  return { message, duplicate: false };
+  if (!duplicate) {
+    req.app.get("io")?.to(conversationRoom(conversation._id)).emit("message:new", message);
+    emitConversationUpdated(req, conversation);
+  }
+  return { message, duplicate };
 };
 
 exports.getOrCreatePropertyConversation = async (req, res) => {
@@ -414,6 +454,12 @@ exports.sendMessage = async (req, res) => {
     if (!conversation) {
       return res.status(404).json({ message: "Conversation not found." });
     }
+    if (conversation.type === "admin_direct") {
+      return res.status(403).json({
+        code: "CONVERSATION_READ_ONLY",
+        message: "This conversation is read-only.",
+      });
+    }
 
     const { message, duplicate } = await createAndEmitMessage({
       req,
@@ -480,6 +526,12 @@ exports.sendAttachment = async (req, res) => {
     );
     if (!conversation) {
       return res.status(404).json({ message: "Conversation not found." });
+    }
+    if (conversation.type === "admin_direct") {
+      return res.status(403).json({
+        code: "CONVERSATION_READ_ONLY",
+        message: "This conversation is read-only.",
+      });
     }
     const existing = await Message.findOne({
       conversation: conversationId,
@@ -637,6 +689,13 @@ exports.deleteMessage = async (req, res) => {
   if (!message) {
     return res.status(404).json({ message: "Message not found." });
   }
+  const conversation = await Conversation.findById(req.params.conversationId).select("type");
+  if (conversation?.type === "admin_direct") {
+    return res.status(403).json({
+      code: "CONVERSATION_READ_ONLY",
+      message: "Messages in this conversation cannot be deleted.",
+    });
+  }
 
   const wasPendingSupportMessage =
     !message.deleted &&
@@ -665,26 +724,26 @@ exports.deleteMessage = async (req, res) => {
   message.text = "";
   message.attachment = undefined;
   await message.save();
-  const conversation = await Conversation.findById(req.params.conversationId);
+  const updatedConversation = await Conversation.findById(req.params.conversationId);
   if (
     wasPendingSupportMessage &&
-    conversation?.type === "support" &&
-    !conversation.supportAssignee &&
-    sameId(message.sender, conversation.supportUser)
+    updatedConversation?.type === "support" &&
+    !updatedConversation.supportAssignee &&
+    sameId(message.sender, updatedConversation.supportUser)
   ) {
     await Conversation.updateOne(
-      { _id: conversation._id, supportUnreadCount: { $gt: 0 } },
+      { _id: updatedConversation._id, supportUnreadCount: { $gt: 0 } },
       { $inc: { supportUnreadCount: -1 } },
     );
-    conversation.supportUnreadCount = Math.max(
+    updatedConversation.supportUnreadCount = Math.max(
       0,
-      (conversation.supportUnreadCount || 0) - 1,
+      (updatedConversation.supportUnreadCount || 0) - 1,
     );
   }
   req.app.get("io")?.to(conversationRoom(req.params.conversationId)).emit("message:deleted", {
     conversationId: req.params.conversationId,
     messageId: String(message._id),
   });
-  if (conversation) emitConversationUpdated(req, conversation);
+  if (updatedConversation) emitConversationUpdated(req, updatedConversation);
   return res.status(200).json({ message });
 };

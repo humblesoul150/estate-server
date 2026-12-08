@@ -28,6 +28,8 @@ const response = () => ({
 test("notification preferences default to enabled with marketing opt-in disabled", () => {
   assert.equal(DEFAULT_NOTIFICATION_PREFERENCES.notificationsEnabled, true);
   assert.equal(DEFAULT_NOTIFICATION_PREFERENCES.messageAndViewingUpdates, true);
+  assert.equal(DEFAULT_NOTIFICATION_PREFERENCES.ownerPropertyStatusUpdates, true);
+  assert.equal(DEFAULT_NOTIFICATION_PREFERENCES.adminPropertySubmissions, true);
   assert.equal(DEFAULT_NOTIFICATION_PREFERENCES.promotionalEmails, false);
 });
 
@@ -39,7 +41,9 @@ test("notification preferences are scoped to each account role", () => {
   assert.ok(userFields.includes("deals"));
   assert.ok(!userFields.includes("ownerPropertySaves"));
   assert.ok(ownerFields.includes("ownerPropertySaves"));
+  assert.ok(ownerFields.includes("ownerPropertyStatusUpdates"));
   assert.ok(adminFields.includes("customerCareRequests"));
+  assert.ok(adminFields.includes("adminPropertySubmissions"));
   assert.ok(!adminFields.includes("deals"));
 });
 
@@ -52,6 +56,8 @@ test("serialization returns defaults only for the role's applicable settings", (
   assert.equal(serialized.notificationsEnabled, false);
   assert.equal(serialized.savedSearchFrequency, "daily");
   assert.equal(serialized.ownerPropertyReviews, true);
+  assert.equal(serialized.ownerPropertyStatusUpdates, true);
+  assert.equal("adminPropertySubmissions" in serialized, false);
   assert.equal("customerCareRequests" in serialized, false);
 });
 
@@ -76,6 +82,34 @@ test("validation rejects invalid values and preferences unavailable to the role"
       "admin",
     ).valid,
     false,
+  );
+  assert.equal(
+    validateNotificationPreferencePatch(
+      { ownerPropertyStatusUpdates: false },
+      "landlord",
+    ).valid,
+    true,
+  );
+  assert.equal(
+    validateNotificationPreferencePatch(
+      { adminPropertySubmissions: false },
+      "admin",
+    ).valid,
+    true,
+  );
+  assert.equal(
+    validateNotificationPreferencePatch(
+      { adminPropertySubmissions: false },
+      "landlord",
+    ).status,
+    403,
+  );
+  assert.equal(
+    validateNotificationPreferencePatch(
+      { ownerPropertyStatusUpdates: false },
+      "admin",
+    ).status,
+    403,
   );
 });
 

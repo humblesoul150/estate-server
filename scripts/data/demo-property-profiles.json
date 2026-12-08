@@ -1,0 +1,324 @@
+{
+  "dataset": "uganda-property-demo-v1",
+  "currency": "UGX",
+  "records": [
+    {
+      "ownerKey": "owner1",
+      "name": "[DEMO ONLY] Kira duplex rental",
+      "address": "DEMO ONLY - no real street address",
+      "city": "Kira",
+      "estate": "DEMO Kira residential area",
+      "category": "residential",
+      "propertyType": "Duplex",
+      "description": "DEMO ONLY: Fictional duplex profile for workflow testing. The sample layout includes separate living and sleeping areas, a private outdoor space, and convenient access to the Kampala metropolitan area. All property features, availability, measurements, and pricing are placeholders; replace them with owner-verified details before approval.",
+      "purpose": "rent",
+      "price": 2300000,
+      "billingPeriod": "monthly",
+      "location": { "lat": 0.401, "lng": 32.637 },
+      "specifications": [
+        { "title": "Bedrooms", "value": "4 (demo)" },
+        { "title": "Bathrooms", "value": "3 (demo)" },
+        { "title": "Floor Area", "value": "220 sqm (demo)" }
+      ],
+      "unitTemplate": {
+        "count": 1,
+        "prefix": "DPL-A",
+        "type": "Entire duplex",
+        "unitPrice": 2300000,
+        "floorMode": "single"
+      }
+    },
+    {
+      "ownerKey": "owner1",
+      "name": "[DEMO ONLY] Wakiso six-unit apartment",
+      "address": "DEMO ONLY - no real street address",
+      "city": "Wakiso",
+      "estate": "DEMO Wakiso residential area",
+      "category": "residential",
+      "propertyType": "Apartment",
+      "description": "DEMO ONLY: Fictional six-unit apartment profile for workflow testing. The sample building is presented as a compact residential community with shared access and practical connections to nearby services. Unit layouts, amenities, availability, and all pricing are placeholders; verify and replace them before approval.",
+      "purpose": "rent",
+      "price": 850000,
+      "billingPeriod": "monthly",
+      "location": { "lat": 0.404, "lng": 32.459 },
+      "specifications": [
+        { "title": "Units", "value": "6 (demo)" },
+        { "title": "Bedrooms per Unit", "value": "2 (demo)" },
+        { "title": "Bathrooms per Unit", "value": "1 (demo)" }
+      ],
+      "unitTemplate": {
+        "count": 6,
+        "prefix": "APT-A",
+        "type": "Two-bedroom apartment",
+        "unitPrice": 850000,
+        "priceIncrement": 50000,
+        "floorMode": "floor",
+        "unitsPerFloor": 2
+      }
+    },
+    {
+      "ownerKey": "owner1",
+      "name": "[DEMO ONLY] Mukono whole-house sale",
+      "address": "DEMO ONLY - no real street address",
+      "city": "Mukono",
+      "estate": "DEMO Mukono residential area",
+      "category": "residential",
+      "propertyType": "Whole house",
+      "description": "DEMO ONLY: Fictional whole-house sale profile for workflow testing. The sample home is described as a standalone residence with flexible family living space and outdoor grounds. The address, construction details, measurements, legal status, and asking price are placeholders; replace them with verified owner information before approval.",
+      "purpose": "sale",
+      "price": 520000000,
+      "billingPeriod": "one-time",
+      "location": { "lat": 0.354, "lng": 32.755 },
+      "specifications": [
+        { "title": "Bedrooms", "value": "5 (demo)" },
+        { "title": "Bathrooms", "value": "4 (demo)" },
+        { "title": "Plot Size", "value": "0.25 acres (demo)" }
+      ],
+      "unitTemplate": {
+        "count": 1,
+        "prefix": "HSE-A",
+        "type": "Entire house",
+        "unitPrice": 520000000,
+        "floorMode": "single"
+      }
+    },
+    {
+      "ownerKey": "owner1",
+      "name": "[DEMO ONLY] Kampala 400-unit retail arcade",
+      "address": "DEMO ONLY - no real street address",
+      "city": "Kampala",
+      "estate": "DEMO Central Kampala commercial area",
+      "category": "commercial",
+      "propertyType": "Retail arcade",
+      "description": "DEMO ONLY: Fictional 400-unit retail arcade profile for workflow testing in Kampala. The sample commercial complex is organized into five blocks of small retail spaces, with shared circulation and service areas. The unit count, floor plan, services, availability, and per-unit rent are placeholders; verify all details with the owner before approval.",
+      "purpose": "rent",
+      "price": 350000,
+      "billingPeriod": "monthly",
+      "location": { "lat": 0.348, "lng": 32.583 },
+      "specifications": [
+        { "title": "Retail Units", "value": "400 (demo)" },
+        { "title": "Blocks", "value": "5 (demo)" },
+        { "title": "Unit Rent", "value": "From UGX 350,000 monthly (demo)" }
+      ],
+      "unitTemplate": {
+        "count": 400,
+        "prefix": "KLA-A",
+        "type": "Arcade retail space",
+        "unitPrice": 350000,
+        "priceIncrement": 25000,
+        "priceTierSize": 80,
+        "floorMode": "block",
+        "unitsPerBlock": 80
+      }
+    },
+    {
+      "ownerKey": "owner1",
+      "name": "[DEMO ONLY] Mbarara land parcel rental",
+      "address": "DEMO ONLY - no real parcel address",
+      "city": "Mbarara",
+      "estate": "DEMO Mbarara urban fringe",
+      "category": "land",
+      "propertyType": "Land",
+      "description": "DEMO ONLY: Fictional land-rental profile in the Mbarara area for workflow testing. The sample parcel is described for flexible commercial or agricultural use, subject to planning and utility checks. Its location, tenure, boundaries, permitted use, acreage, and rent are placeholders; replace them with verified title and owner details before approval.",
+      "purpose": "rent",
+      "price": 1100000,
+      "billingPeriod": "monthly",
+      "location": { "lat": -0.607, "lng": 30.655 },
+      "specifications": [
+        { "title": "Parcel Size", "value": "0.75 acres (demo)" },
+        { "title": "Tenure", "value": "Unverified demo placeholder" }
+      ],
+      "unitTemplate": {
+        "count": 1,
+        "prefix": "LND-A",
+        "type": "Land parcel",
+        "unitPrice": 1100000,
+        "floorMode": "single"
+      }
+    },
+    {
+      "ownerKey": "owner1",
+      "name": "[DEMO ONLY] Fort Portal land parcel sale",
+      "address": "DEMO ONLY - no real parcel address",
+      "city": "Fort Portal",
+      "estate": "DEMO Fort Portal rural area",
+      "category": "land",
+      "propertyType": "Land",
+      "description": "DEMO ONLY: Fictional land-sale profile in the Fort Portal area for workflow testing. The sample parcel is presented as a rural development opportunity with access and suitability requiring independent review. Its exact position, acreage, boundaries, title, permitted use, and sale price are placeholders; replace them with verified documentation before approval.",
+      "purpose": "sale",
+      "price": 160000000,
+      "billingPeriod": "one-time",
+      "location": { "lat": 0.671, "lng": 30.275 },
+      "specifications": [
+        { "title": "Parcel Size", "value": "1.2 acres (demo)" },
+        { "title": "Tenure", "value": "Unverified demo placeholder" }
+      ],
+      "unitTemplate": {
+        "count": 1,
+        "prefix": "LND-B",
+        "type": "Land parcel",
+        "unitPrice": 160000000,
+        "floorMode": "single"
+      }
+    },
+    {
+      "ownerKey": "owner2",
+      "name": "[DEMO ONLY] Entebbe duplex rental",
+      "address": "DEMO ONLY - no real street address",
+      "city": "Entebbe",
+      "estate": "DEMO Entebbe residential area",
+      "category": "residential",
+      "propertyType": "Duplex",
+      "description": "DEMO ONLY: Fictional duplex profile for workflow testing near the Kampala metropolitan area. The sample layout offers separate living and sleeping zones, a private outdoor area, and convenient access to local transport routes. The exact address, amenities, measurements, availability, and rent are placeholders; replace them with owner-verified information before approval.",
+      "purpose": "rent",
+      "price": 2400000,
+      "billingPeriod": "monthly",
+      "location": { "lat": 0.056, "lng": 32.480 },
+      "specifications": [
+        { "title": "Bedrooms", "value": "4 (demo)" },
+        { "title": "Bathrooms", "value": "3 (demo)" },
+        { "title": "Floor Area", "value": "230 sqm (demo)" }
+      ],
+      "unitTemplate": {
+        "count": 1,
+        "prefix": "DPL-B",
+        "type": "Entire duplex",
+        "unitPrice": 2400000,
+        "floorMode": "single"
+      }
+    },
+    {
+      "ownerKey": "owner2",
+      "name": "[DEMO ONLY] Mukono six-unit apartment",
+      "address": "DEMO ONLY - no real street address",
+      "city": "Mukono",
+      "estate": "DEMO Mukono residential area",
+      "category": "residential",
+      "propertyType": "Apartment",
+      "description": "DEMO ONLY: Fictional six-unit apartment profile for workflow testing. The sample building offers a simple unit mix with shared access and convenient connections to local services. Unit layouts, amenities, availability, measurements, and rent are placeholders; replace them with verified owner details before approval.",
+      "purpose": "rent",
+      "price": 800000,
+      "billingPeriod": "monthly",
+      "location": { "lat": 0.354, "lng": 32.755 },
+      "specifications": [
+        { "title": "Units", "value": "6 (demo)" },
+        { "title": "Bedrooms per Unit", "value": "2 (demo)" },
+        { "title": "Bathrooms per Unit", "value": "1 (demo)" }
+      ],
+      "unitTemplate": {
+        "count": 6,
+        "prefix": "APT-B",
+        "type": "Two-bedroom apartment",
+        "unitPrice": 800000,
+        "priceIncrement": 50000,
+        "floorMode": "floor",
+        "unitsPerFloor": 2
+      }
+    },
+    {
+      "ownerKey": "owner2",
+      "name": "[DEMO ONLY] Wakiso whole-house sale",
+      "address": "DEMO ONLY - no real street address",
+      "city": "Wakiso",
+      "estate": "DEMO Wakiso residential area",
+      "category": "residential",
+      "propertyType": "Whole house",
+      "description": "DEMO ONLY: Fictional whole-house sale profile for workflow testing near Kampala. The sample standalone home is presented with flexible living areas and outdoor grounds. All address, construction, measurement, ownership, title, and asking-price details are placeholders; replace them with verified owner information before approval.",
+      "purpose": "sale",
+      "price": 480000000,
+      "billingPeriod": "one-time",
+      "location": { "lat": 0.404, "lng": 32.459 },
+      "specifications": [
+        { "title": "Bedrooms", "value": "4 (demo)" },
+        { "title": "Bathrooms", "value": "3 (demo)" },
+        { "title": "Plot Size", "value": "0.2 acres (demo)" }
+      ],
+      "unitTemplate": {
+        "count": 1,
+        "prefix": "HSE-B",
+        "type": "Entire house",
+        "unitPrice": 480000000,
+        "floorMode": "single"
+      }
+    },
+    {
+      "ownerKey": "owner2",
+      "name": "[DEMO ONLY] Kampala North 400-unit retail arcade",
+      "address": "DEMO ONLY - no real street address",
+      "city": "Kampala",
+      "estate": "DEMO Kampala North commercial area",
+      "category": "commercial",
+      "propertyType": "Retail arcade",
+      "description": "DEMO ONLY: Fictional 400-unit retail arcade profile in Kampala for workflow testing. The sample complex is organized into five blocks of retail units with shared circulation and service areas. Unit count, layout, services, availability, and all rents are placeholders; confirm every detail with the owner before approval.",
+      "purpose": "rent",
+      "price": 325000,
+      "billingPeriod": "monthly",
+      "location": { "lat": 0.362, "lng": 32.610 },
+      "specifications": [
+        { "title": "Retail Units", "value": "400 (demo)" },
+        { "title": "Blocks", "value": "5 (demo)" },
+        { "title": "Unit Rent", "value": "From UGX 325,000 monthly (demo)" }
+      ],
+      "unitTemplate": {
+        "count": 400,
+        "prefix": "KLA-B",
+        "type": "Arcade retail space",
+        "unitPrice": 325000,
+        "priceIncrement": 25000,
+        "priceTierSize": 80,
+        "floorMode": "block",
+        "unitsPerBlock": 80
+      }
+    },
+    {
+      "ownerKey": "owner2",
+      "name": "[DEMO ONLY] Hoima land parcel rental",
+      "address": "DEMO ONLY - no real parcel address",
+      "city": "Hoima",
+      "estate": "DEMO Hoima semi-urban area",
+      "category": "land",
+      "propertyType": "Land",
+      "description": "DEMO ONLY: Fictional land-rental profile in the Hoima area for workflow testing. The sample parcel is described as adaptable land for a future commercial or agricultural project, subject to planning, access, and utility checks. Location, acreage, tenure, boundaries, permitted use, and rent are placeholders; replace them with verified documentation before approval.",
+      "purpose": "rent",
+      "price": 950000,
+      "billingPeriod": "monthly",
+      "location": { "lat": 1.433, "lng": 31.350 },
+      "specifications": [
+        { "title": "Parcel Size", "value": "0.6 acres (demo)" },
+        { "title": "Tenure", "value": "Unverified demo placeholder" }
+      ],
+      "unitTemplate": {
+        "count": 1,
+        "prefix": "LND-C",
+        "type": "Land parcel",
+        "unitPrice": 950000,
+        "floorMode": "single"
+      }
+    },
+    {
+      "ownerKey": "owner2",
+      "name": "[DEMO ONLY] Kasese land parcel sale",
+      "address": "DEMO ONLY - no real parcel address",
+      "city": "Kasese",
+      "estate": "DEMO Kasese rural area",
+      "category": "land",
+      "propertyType": "Land",
+      "description": "DEMO ONLY: Fictional land-sale profile in the Kasese area for workflow testing. The sample parcel is presented as a rural land opportunity with suitability and access requiring independent verification. Its location, acreage, boundaries, title, permitted use, and sale price are placeholders; replace them with verified owner and title details before approval.",
+      "purpose": "sale",
+      "price": 125000000,
+      "billingPeriod": "one-time",
+      "location": { "lat": 0.183, "lng": 30.083 },
+      "specifications": [
+        { "title": "Parcel Size", "value": "1 acre (demo)" },
+        { "title": "Tenure", "value": "Unverified demo placeholder" }
+      ],
+      "unitTemplate": {
+        "count": 1,
+        "prefix": "LND-D",
+        "type": "Land parcel",
+        "unitPrice": 125000000,
+        "floorMode": "single"
+      }
+    }
+  ]
+}

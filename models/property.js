@@ -25,6 +25,7 @@ const propertySchema = new mongoose.Schema(
         publicId: { type: String },
       },
     ],
+    primaryImagePublicId: { type: String, trim: true },
     features: [{ type: String }],
     specifications: [
       {
@@ -47,6 +48,7 @@ const propertySchema = new mongoose.Schema(
     archivedAt: { type: Date, default: null },
     units: [
       {
+        floor: { type: String, trim: true },
         unitNumber: String,
         rent: Number,
         unitType: String,
@@ -57,7 +59,17 @@ const propertySchema = new mongoose.Schema(
           type: String,
           enum: ["weekly", "monthly", "yearly", "one-time"],
         },
+        occupancyStatus: {
+          type: String,
+          enum: ["unknown", "vacant", "occupied"],
+        },
+        availabilityStatus: {
+          type: String,
+          enum: ["available", "unavailable"],
+        },
         isAvailable: Boolean,
+        isArchived: { type: Boolean, default: false },
+        archivedAt: { type: Date, default: null },
         specifications: [
           {
             title: { type: String },

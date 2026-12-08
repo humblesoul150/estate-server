@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const { test } = require("node:test");
+const { after, test } = require("node:test");
 const mongoose = require("mongoose");
 const {
   getMarketplacePropertiesForReview,
@@ -7,6 +7,7 @@ const {
 } = require("../controllers/propertyController");
 const Listing = require("../models/listing");
 const Property = require("../models/property");
+after(require("./helpers/mockNotificationTransactions")());
 
 const response = () => ({
   statusCode: 200,
@@ -135,6 +136,9 @@ test("platform admins can approve another user's property and publish its listin
     moderationStatus: "pending",
     moderationReason: undefined,
     save: async () => {},
+    toObject() {
+      return { _id: this._id, moderationStatus: this.moderationStatus };
+    },
     toJSON() {
       return { _id: this._id, moderationStatus: this.moderationStatus };
     },
@@ -188,6 +192,9 @@ test("property owners can moderate their own property", async () => {
     moderationStatus: "pending",
     moderationReason: undefined,
     save: async () => {},
+    toObject() {
+      return { _id: this._id, moderationStatus: this.moderationStatus };
+    },
     toJSON() {
       return { _id: this._id, moderationStatus: this.moderationStatus };
     },

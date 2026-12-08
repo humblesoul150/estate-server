@@ -10,7 +10,7 @@ const ConversationSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ["property", "support"],
+      enum: ["property", "support", "admin_direct"],
       default: "property",
       index: true,
     },

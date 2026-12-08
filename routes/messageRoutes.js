@@ -1,6 +1,8 @@
 const express = require("express");
+const mongoose = require("mongoose");
 const authMiddleware = require("../middleware/authMiddleware");
 const messageUploadMiddleware = require("../middleware/messageUploadMiddleware");
+const rejectReadOnlyConversationWrite = require("../middleware/rejectReadOnlyConversationWrite");
 const {
   getOrCreatePropertyConversation,
   getOrCreateSupportConversation,
@@ -26,9 +28,14 @@ router.post(
   claimSupportConversation,
 );
 router.get("/conversations/:conversationId/messages", listMessages);
-router.post("/conversations/:conversationId/messages", sendMessage);
+router.post(
+  "/conversations/:conversationId/messages",
+  rejectReadOnlyConversationWrite,
+  sendMessage,
+);
 router.post(
   "/conversations/:conversationId/messages/attachment",
+  rejectReadOnlyConversationWrite,
   messageUploadMiddleware,
   sendAttachment,
 );

@@ -1,5 +1,7 @@
 const mongoose = require("mongoose");
-const { DEFAULT_NOTIFICATION_PREFERENCES } = require("../utils/notificationPreferences");
+const {
+  DEFAULT_NOTIFICATION_PREFERENCES,
+} = require("../utils/notificationPreferences");
 
 const publicContactSchema = new mongoose.Schema(
   {
@@ -60,6 +62,14 @@ const notificationPreferencesSchema = new mongoose.Schema(
       type: Boolean,
       default: DEFAULT_NOTIFICATION_PREFERENCES.ownerPropertySaves,
     },
+    ownerPropertyStatusUpdates: {
+      type: Boolean,
+      default: DEFAULT_NOTIFICATION_PREFERENCES.ownerPropertyStatusUpdates,
+    },
+    adminPropertySubmissions: {
+      type: Boolean,
+      default: DEFAULT_NOTIFICATION_PREFERENCES.adminPropertySubmissions,
+    },
     promotionalEmails: {
       type: Boolean,
       default: DEFAULT_NOTIFICATION_PREFERENCES.promotionalEmails,
@@ -84,6 +94,12 @@ const UserSchema = new mongoose.Schema(
       type: String,
       enum: ["admin", "user", "landlord", "propertyManager"],
       default: "user",
+    },
+    portfolioAppId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "App",
+      default: null,
+      index: true,
     },
     saved: [{ type: mongoose.Schema.Types.ObjectId, ref: "Property" }],
     searchHistory: [
@@ -124,6 +140,12 @@ const UserSchema = new mongoose.Schema(
     isLoggedIn: { type: Boolean, default: false },
     isOnline: { type: Boolean, default: false },
     lastSeen: { type: Date, default: Date.now },
+    isVerified: { type: Boolean, default: false },
+    verificationToken: { type: String },
+    isBanned: {
+      status: { type: Boolean, default: false },
+      reason: { type: String },
+    },
   },
   { timestamps: true },
 );

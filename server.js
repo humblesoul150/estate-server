@@ -2,10 +2,10 @@ const express = require("express");
 const app = express();
 const http = require("http");
 const { Server } = require("socket.io");
-const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
 const Conversation = require("./models/converation");
 const Message = require("./models/message");
+const socketAuthMiddleware = require("./middleware/socketAuthMiddleware");
 const dotenv = require("dotenv");
 const { connectDb } = require("./configs/connectDb");
 const logger = require("./configs/logger");
@@ -14,73 +14,75 @@ const httpServer = http.createServer(app);
 const io = new Server(httpServer);
 app.set("io", io);
 
-io.use((socket, next) => {
-  const authToken = socket.handshake.auth?.token;
-  const headerToken = socket.handshake.headers.authorization?.replace(/^Bearer\s+/i, "");
-  const token = authToken || headerToken;
-  if (!token) return next(new Error("Authentication required"));
-  try {
-    socket.user = jwt.verify(token, process.env.JWT_SECRET);
-    return next();
-  } catch {
-    return next(new Error("Invalid or expired token"));
-  }
-});
+io.use(socketAuthMiddleware);
 
 io.on("connection", (socket) => {
   const userId = String(socket.user.userId);
   socket.join(`user:${userId}`);
   if (socket.user.role === "admin") socket.join("support:admins");
 
-  socket.on("conversation:join", async (conversationId, acknowledge = () => {}) => {
-    const acknowledgeSafely =
-      typeof acknowledge === "function" ? acknowledge : () => {};
-    try {
-      if (!mongoose.isValidObjectId(conversationId)) {
-        return acknowledgeSafely({ success: false, message: "Invalid conversation." });
-      }
-      const conversation = await Conversation.findOne({
-        _id: conversationId,
-        $or: [
-          { participants: userId },
+  socket.on(
+    "conversation:join",
+    async (conversationId, acknowledge = () => {}) => {
+      const acknowledgeSafely =
+        typeof acknowledge === "function" ? acknowledge : () => {};
+      try {
+        if (!mongoose.isValidObjectId(conversationId)) {
+          return acknowledgeSafely({
+            success: false,
+            message: "Invalid conversation.",
+          });
+        }
+        const conversation = await Conversation.findOne({
+          _id: conversationId,
+          $or: [
+            { participants: userId },
+            {
+              type: "support",
+              supportAssignee: userId,
+            },
+          ],
+        }).select("_id");
+        if (!conversation) {
+          return acknowledgeSafely({
+            success: false,
+            message: "Conversation not found.",
+          });
+        }
+        socket.join(`conversation:${conversationId}`);
+        await Message.updateMany(
           {
-            type: "support",
-            supportAssignee: userId,
+            conversation: conversationId,
+            receiver: userId,
+            status: "sent",
+            deleted: false,
           },
-        ],
-      }).select("_id");
-      if (!conversation) {
-        return acknowledgeSafely({ success: false, message: "Conversation not found." });
+          { status: "delivered", deliveredAt: new Date() },
+        );
+        socket.to(`conversation:${conversationId}`).emit("message:status", {
+          conversationId,
+          status: "delivered",
+          receiverId: userId,
+        });
+        return acknowledgeSafely({ success: true, conversationId });
+      } catch (error) {
+        logger.error("Unable to join messaging conversation", {
+          message: error.message,
+        });
+        return acknowledgeSafely({
+          success: false,
+          message: "Unable to join conversation.",
+        });
       }
-      socket.join(`conversation:${conversationId}`);
-      await Message.updateMany(
-        {
-          conversation: conversationId,
-          receiver: userId,
-          status: "sent",
-          deleted: false,
-        },
-        { status: "delivered", deliveredAt: new Date() },
-      );
-      socket.to(`conversation:${conversationId}`).emit("message:status", {
-        conversationId,
-        status: "delivered",
-        receiverId: userId,
-      });
-      return acknowledgeSafely({ success: true, conversationId });
-    } catch (error) {
-      logger.error("Unable to join messaging conversation", {
-        message: error.message,
-      });
-      return acknowledgeSafely({ success: false, message: "Unable to join conversation." });
-    }
-  });
+    },
+  );
 
   socket.on("typing:start", async (conversationId) => {
     try {
       if (!mongoose.isValidObjectId(conversationId)) return;
       const conversation = await Conversation.exists({
         _id: conversationId,
+        type: { $ne: "admin_direct" },
         $or: [
           { participants: userId },
           { type: "support", supportAssignee: userId },
@@ -92,7 +94,9 @@ io.on("connection", (socket) => {
         userId,
       });
     } catch (error) {
-      logger.error("Unable to process typing event", { message: error.message });
+      logger.error("Unable to process typing event", {
+        message: error.message,
+      });
     }
   });
 
@@ -101,6 +105,7 @@ io.on("connection", (socket) => {
       if (!mongoose.isValidObjectId(conversationId)) return;
       const conversation = await Conversation.exists({
         _id: conversationId,
+        type: { $ne: "admin_direct" },
         $or: [
           { participants: userId },
           { type: "support", supportAssignee: userId },
@@ -112,7 +117,9 @@ io.on("connection", (socket) => {
         userId,
       });
     } catch (error) {
-      logger.error("Unable to process typing event", { message: error.message });
+      logger.error("Unable to process typing event", {
+        message: error.message,
+      });
     }
   });
 
@@ -122,7 +129,8 @@ io.on("connection", (socket) => {
       if (
         !mongoose.isValidObjectId(conversationId) ||
         !mongoose.isValidObjectId(messageId)
-      ) return;
+      )
+        return;
       const conversation = await Conversation.exists({
         _id: conversationId,
         participants: userId,
@@ -163,6 +171,11 @@ io.on("connection", (socket) => {
 
 const PORT = process.env.PORT || 4444;
 const HOST = process.env.HOST || "0.0.0.0";
+app.use(
+  "/api/integrations/communications",
+  express.json({ limit: "256kb" }),
+  require("./routes/communicationsIntegrationRoutes"),
+);
 app.use(express.json());
 
 // Connect to DB, then start server
@@ -177,6 +190,10 @@ if (process.env.SKIP_DB === "true") {
 } else {
   connectDb(process.env.DB_URL)
     .then(() => {
+      require("./utils/notificationService").startNotificationWorker();
+      require("./utils/notificationOutbox").startNotificationOutboxWorker(app);
+      require("./utils/supportCaseDelivery").startSupportCaseDeliveryWorker(app);
+      require("./utils/feedbackDelivery").startFeedbackDeliveryWorker();
       httpServer.listen(PORT, HOST, () => {
         logger.info(
           `Server running at http://${HOST}:${PORT} in ${process.env.NODE_ENV || "development"} mode`,
@@ -200,6 +217,10 @@ const reviewRoutes = require("./routes/reviewRoutes");
 const propertyRoutes = require("./routes/propertyRoutes");
 const dealRoutes = require("./routes/dealRoutes");
 const messageRoutes = require("./routes/messageRoutes");
+const notificationRoutes = require("./routes/notificationRoutes");
+const integrationRoutes = require("./routes/integrationRoutes");
+const supportCaseRoutes = require("./routes/supportCaseRoutes");
+const feedbackRoutes = require("./routes/feedbackRoutes");
 
 //use routes
 app.use("/api", reviewRoutes);
@@ -207,4 +228,8 @@ app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/properties", propertyRoutes);
 app.use("/api/deals", dealRoutes);
+app.use("/api/support", supportCaseRoutes);
+app.use("/api/feedback", feedbackRoutes);
 app.use("/api", messageRoutes);
+app.use("/api/notifications", notificationRoutes);
+app.use("/v1", integrationRoutes);

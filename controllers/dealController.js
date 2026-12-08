@@ -2,6 +2,11 @@ const mongoose = require("mongoose");
 const Deal = require("../models/deal");
 const Property = require("../models/property");
 const Listing = require("../models/listing");
+const {
+  enqueueNotificationEvent,
+  withSession,
+  withNotificationTransaction,
+} = require("../utils/notificationOutbox");
 
 function calculateDiscountPrice(basePrice, discountType, value) {
   if (!Number.isFinite(Number(basePrice)) || Number(basePrice) < 0) {
@@ -60,12 +65,16 @@ function isDealActive(deal, currentDate = new Date()) {
   return normalizedStatus === "active";
 }
 
-async function findOwnedDeal(dealId, userId) {
-  const propertyIds = await Property.distinct("_id", { ownerId: userId });
-  return Deal.findOne({
+async function findOwnedDeal(dealId, userId, session) {
+  const propertyIds = await withSession(
+    Property.distinct("_id", { ownerId: userId }),
+    session,
+  );
+  const dealQuery = withSession(Deal.findOne({
     _id: dealId,
     propertyId: { $in: propertyIds },
-  });
+  }), session);
+  return dealQuery;
 }
 
 function serializeDeal(deal) {
@@ -337,7 +346,7 @@ async function createDeal(req, res) {
       return res.status(400).json({ message: "A title is required for the deal." });
     }
 
-    const { listing } = await validateDealTarget(propertyId, listingId, req.user);
+    const { listing, property } = await validateDealTarget(propertyId, listingId, req.user);
 
     if (!discount || !discount.type || !discount.value) {
       return res.status(400).json({ message: "A discount type and value are required." });
@@ -360,7 +369,9 @@ async function createDeal(req, res) {
 
     await ensureNoActiveOverlap(listingId, startDate, endDate);
 
-    const deal = await Deal.create({
+    let deal;
+    await withNotificationTransaction(async (session) => {
+    [deal] = await Deal.create([{
       propertyId,
       listingId,
       title: title.trim(),
@@ -380,7 +391,24 @@ async function createDeal(req, res) {
       endsAt: endDate,
       createdBy: req.user.userId,
       publishedAt: status === "published" ? new Date() : null,
-    });
+    }], { session });
+    if (deal.status === "published") {
+      const occurredAt = deal.publishedAt || new Date();
+      await enqueueNotificationEvent(session, {
+        eventKey: `deal-published:${String(deal._id)}:${occurredAt.getTime()}`,
+        type: "deal_published",
+        payload: {
+          deal: {
+            _id: deal._id,
+            propertyId: deal.propertyId,
+            publishedAt: deal.publishedAt,
+          },
+          property: { name: property.name, ownerId: property.ownerId },
+          occurredAt,
+        },
+      });
+    }
+    }, req.app);
 
     const populatedDeal = await Deal.findById(deal._id)
       .populate("propertyId")
@@ -445,11 +473,10 @@ async function updateDealStatus(req, res) {
       return res.status(400).json({ message: "Invalid deal status." });
     }
 
-    const deal = await findOwnedDeal(req.params.dealId, req.user.userId);
-    if (!deal) {
-      return res.status(404).json({ message: "Deal not found." });
-    }
-
+    const dealId = await withNotificationTransaction(async (session) => {
+    const deal = await findOwnedDeal(req.params.dealId, req.user.userId, session);
+    if (!deal) return null;
+    const wasPublished = deal.status === "published";
     deal.status = status;
     if (status === "published") {
       deal.publishedAt = new Date();
@@ -463,9 +490,35 @@ async function updateDealStatus(req, res) {
       deal.removalReason = undefined;
     }
 
-    await deal.save();
+    await deal.save({ session });
+    if (status === "published" && !wasPublished) {
+      const property = await withSession(
+        Property.findById(deal.propertyId).select("name ownerId"),
+        session,
+      ).lean();
+      if (!property) throw new Error("The deal property could not be loaded.");
+      const occurredAt = deal.publishedAt || new Date();
+      await enqueueNotificationEvent(session, {
+        eventKey: `deal-published:${String(deal._id)}:${occurredAt.getTime()}`,
+        type: "deal_published",
+        payload: {
+          deal: {
+            _id: deal._id,
+            propertyId: deal.propertyId,
+            publishedAt: deal.publishedAt,
+          },
+          property,
+          occurredAt,
+        },
+      });
+    }
+    return String(deal._id);
+    }, req.app);
+    if (!dealId) {
+      return res.status(404).json({ message: "Deal not found." });
+    }
 
-    const populatedDeal = await Deal.findById(deal._id)
+    const populatedDeal = await Deal.findById(dealId)
       .populate("propertyId")
       .populate("listingId");
 

@@ -8,6 +8,10 @@ const {
   archiveMarketplaceProperty,
   unarchiveMarketplaceProperty,
   updateMarketplaceProperty,
+  bulkUpdateMarketplaceUnits,
+  archiveMarketplaceUnit,
+  restoreMarketplaceUnit,
+  updateMarketplaceUnitImages,
   deleteMarketplaceProperty,
 } = require("../controllers/propertyController");
 const authMiddleware = require("../middleware/authMiddleware");
@@ -50,6 +54,31 @@ router.patch(
   requireAdmin,
   upload.array("images", 60),
   updateMarketplaceProperty,
+);
+router.patch(
+  "/marketplace/:propertyId/units/bulk",
+  authMiddleware,
+  requireAdmin,
+  bulkUpdateMarketplaceUnits,
+);
+router.patch(
+  "/marketplace/:propertyId/units/:unitId/images",
+  authMiddleware,
+  requireAdmin,
+  upload.array("images", 5),
+  updateMarketplaceUnitImages,
+);
+router.patch(
+  "/marketplace/:propertyId/units/:unitId/archive",
+  authMiddleware,
+  requireAdmin,
+  archiveMarketplaceUnit,
+);
+router.patch(
+  "/marketplace/:propertyId/units/:unitId/restore",
+  authMiddleware,
+  requireAdmin,
+  restoreMarketplaceUnit,
 );
 router.delete(
   "/marketplace/:propertyId",

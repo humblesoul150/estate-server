@@ -1,9 +1,15 @@
 const assert = require("node:assert/strict");
-const { test } = require("node:test");
+const { after, test } = require("node:test");
 const mongoose = require("mongoose");
-const { updateMarketplaceProperty } = require("../controllers/propertyController");
+const { Writable } = require("node:stream");
+const {
+  createMarketplaceProperty,
+  updateMarketplaceProperty,
+} = require("../controllers/propertyController");
+const cloudinary = require("../configs/cloudinary");
 const Property = require("../models/property");
 const Listing = require("../models/listing");
+after(require("./helpers/mockNotificationTransactions")());
 
 const response = () => ({
   statusCode: 200,
@@ -18,6 +24,88 @@ const response = () => ({
   },
 });
 
+test("marketplace creation persists the selected primary image", async () => {
+  const originals = {
+    createProperty: Property.create,
+    createListing: Listing.create,
+    uploadImage: cloudinary.uploader.upload_stream,
+  };
+  let createdProperty;
+  let uploadedImageIndex = 0;
+  Property.create = async ([document]) => {
+    createdProperty = {
+      ...document,
+      _id: new mongoose.Types.ObjectId(),
+      toObject() {
+        return { ...this };
+      },
+      toJSON() {
+        return { ...this };
+      },
+    };
+    return [createdProperty];
+  };
+  Listing.create = async ([document]) => [{
+    ...document,
+    _id: new mongoose.Types.ObjectId(),
+    toJSON() {
+      return { ...this };
+    },
+  }];
+  cloudinary.uploader.upload_stream = (_options, callback) => {
+    const imageIndex = uploadedImageIndex++;
+    const stream = new Writable({
+      write(_chunk, _encoding, done) {
+        done();
+      },
+    });
+    stream.on("finish", () =>
+      callback(null, {
+        secure_url: `https://images.example/${imageIndex}.jpg`,
+        public_id: `estate/image-${imageIndex}`,
+      }),
+    );
+    return stream;
+  };
+
+  try {
+    const res = response();
+    await createMarketplaceProperty(
+      {
+        user: { userId: "owner-user-id" },
+        files: [{ buffer: Buffer.from("first") }, { buffer: Buffer.from("second") }],
+        body: {
+          payload: JSON.stringify({
+            name: "Property",
+            description: "Description",
+            address: "Address",
+            city: "Kampala",
+            country: "Uganda",
+            primaryImageIndex: 1,
+            images: [
+              { title: "First", uploadIndex: 0 },
+              { title: "Second", uploadIndex: 1 },
+            ],
+            listing: { purpose: "rent", price: 100, currency: "UGX" },
+          }),
+        },
+      },
+      res,
+    );
+
+    assert.equal(res.statusCode, 201);
+    assert.equal(createdProperty.primaryImagePublicId, "estate/image-1");
+    assert.equal(
+      res.body.property.primaryImagePublicId,
+      "estate/image-1",
+    );
+  } finally {
+    Property.create = originals.createProperty;
+    Listing.create = originals.createListing;
+    cloudinary.uploader.upload_stream = originals.uploadImage;
+  }
+});
+
 test("marketplace update persists full profile fields and clears a nullable service fee", async () => {
   const originals = {
     findOwnedProperty: Property.findOne,
@@ -30,6 +118,7 @@ test("marketplace update persists full profile fields and clears a nullable serv
   const property = {
     _id: propertyId,
     name: "Old name",
+    primaryImagePublicId: "old-primary",
     images: [],
     units: [],
     save: async () => {},
@@ -37,6 +126,7 @@ test("marketplace update persists full profile fields and clears a nullable serv
       return {
         _id: this._id,
         name: this.name,
+        primaryImagePublicId: this.primaryImagePublicId,
         images: this.images,
         units: this.units,
         policies: this.policies,
@@ -70,6 +160,7 @@ test("marketplace update persists full profile fields and clears a nullable serv
         body: {
           payload: JSON.stringify({
             listingId: listingId.toString(),
+            primaryImageIndex: 1,
             listing: {
               purpose: "rent",
               price: 250000,
@@ -88,7 +179,18 @@ test("marketplace update persists full profile fields and clears a nullable serv
             propertyType: "apartment",
             description: "Updated description",
             location: { lat: 0.3, lng: 32.6 },
-            images: [{ title: "Main", url: "https://images.example/main.jpg" }],
+            images: [
+              {
+                title: "Front",
+                url: "https://images.example/front.jpg",
+                publicId: "estate/front",
+              },
+              {
+                title: "Main",
+                url: "https://images.example/main.jpg",
+                publicId: "estate/main",
+              },
+            ],
             features: ["Balcony"],
             specifications: [{ title: "Bedrooms", value: "3" }],
             policies: {
@@ -119,7 +221,8 @@ test("marketplace update persists full profile fields and clears a nullable serv
     assert.equal(property.name, "Updated name");
     assert.equal(property.address, "New address");
     assert.equal(property.location.lng, 32.6);
-    assert.equal(property.images[0].url, "https://images.example/main.jpg");
+    assert.equal(property.images[1].url, "https://images.example/main.jpg");
+    assert.equal(property.primaryImagePublicId, "estate/main");
     assert.equal(property.specifications[0].value, "3");
     assert.equal(property.policies.other[0].title, "Quiet hours");
     assert.equal(property.units[0].images[0].url, "https://images.example/unit.jpg");
@@ -131,6 +234,104 @@ test("marketplace update persists full profile fields and clears a nullable serv
     Property.findById = originals.findPropertyById;
     Listing.findOne = originals.findListing;
     Listing.findOneAndUpdate = originals.updateListing;
+  }
+});
+
+test("marketplace update falls back to the first image when the primary is removed", async () => {
+  const originals = {
+    findOwnedProperty: Property.findOne,
+    findPropertyById: Property.findById,
+  };
+  const propertyId = new mongoose.Types.ObjectId();
+  const property = {
+    _id: propertyId,
+    primaryImagePublicId: "estate/removed",
+    images: [],
+    units: [],
+    save: async () => {},
+    toJSON() {
+      return {
+        _id: this._id,
+        images: this.images,
+        primaryImagePublicId: this.primaryImagePublicId,
+        listings: [],
+      };
+    },
+  };
+  Property.findOne = async () => property;
+  Property.findById = () => ({ populate: async () => property });
+
+  try {
+    const res = response();
+    await updateMarketplaceProperty(
+      {
+        params: { propertyId: propertyId.toString() },
+        user: { userId: "owner-user-id" },
+        files: [],
+        body: {
+          payload: JSON.stringify({
+            images: [
+              {
+                title: "Replacement",
+                url: "https://images.example/replacement.jpg",
+                publicId: "estate/replacement",
+              },
+            ],
+          }),
+        },
+      },
+      res,
+    );
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(property.primaryImagePublicId, "estate/replacement");
+  } finally {
+    Property.findOne = originals.findOwnedProperty;
+    Property.findById = originals.findPropertyById;
+  }
+});
+
+test("marketplace update rejects a primary image index outside the submitted image list", async () => {
+  const originals = {
+    findOwnedProperty: Property.findOne,
+  };
+  const propertyId = new mongoose.Types.ObjectId();
+  const property = {
+    _id: propertyId,
+    images: [],
+    units: [],
+    save: async () => {},
+  };
+  Property.findOne = async () => property;
+
+  try {
+    const res = response();
+    await updateMarketplaceProperty(
+      {
+        params: { propertyId: propertyId.toString() },
+        user: { userId: "owner-user-id" },
+        files: [],
+        body: {
+          payload: JSON.stringify({
+            primaryImageIndex: 1,
+            images: [
+              {
+                title: "Only photo",
+                url: "https://images.example/only.jpg",
+                publicId: "estate/only",
+              },
+            ],
+          }),
+        },
+      },
+      res,
+    );
+
+    assert.equal(res.statusCode, 400);
+    assert.match(res.body.message, /primary property image/i);
+    assert.deepEqual(property.images, []);
+  } finally {
+    Property.findOne = originals.findOwnedProperty;
   }
 });
 

@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const { test } = require("node:test");
+const { after, test } = require("node:test");
 const mongoose = require("mongoose");
 const {
   createDeal,
@@ -12,6 +12,7 @@ const {
   updateDealStatus,
 } = require("../controllers/dealController");
 const Deal = require("../models/deal");
+after(require("./helpers/mockNotificationTransactions")());
 const Listing = require("../models/listing");
 const Property = require("../models/property");
 

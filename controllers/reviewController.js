@@ -1,5 +1,7 @@
 const mongoose = require('mongoose');
 const Review = require('../models/review');
+const PropertyReview = require('../models/propertyReview');
+const { serializePropertyReview } = require('./propertyReviewController');
 const User = require('../models/user');
 
 const buildRatingSummary = (reviews = []) => {
@@ -205,15 +207,37 @@ const listReviewsAdmin = async (req, res) => {
       filter.status = req.query.status;
     }
 
-    const reviews = await Review.find(filter)
-      .sort({ createdAt: -1 })
-      .populate('reviewerId', 'firstName lastName avatar')
-      .populate('reviewedUserId', 'firstName lastName role avatar')
-      .populate('propertyId', 'name');
+    const [ownerReviews, propertyReviews] = await Promise.all([
+      Review.find(filter)
+        .sort({ createdAt: -1 })
+        .populate('reviewerId', 'firstName lastName avatar')
+        .populate('reviewedUserId', 'firstName lastName role avatar')
+        .populate('propertyId', 'name'),
+      PropertyReview.find(filter)
+        .sort({ createdAt: -1 })
+        .populate('reviewerId', 'firstName lastName avatar')
+        .populate('propertyId', 'name'),
+    ]);
+
+    const reviews = [
+      ...ownerReviews.map((review) => ({
+        ...serializeReview(review),
+        reviewType: 'owner',
+      })),
+      ...propertyReviews.map((review) => ({
+        ...serializePropertyReview(review),
+        reviewedUser: null,
+        reviewedUserId: '',
+        moderationNote: review.moderationNote || '',
+        reviewType: 'property',
+      })),
+    ].sort((first, second) =>
+      new Date(second.createdAt).getTime() - new Date(first.createdAt).getTime(),
+    );
 
     return res.status(200).json({
       success: true,
-      reviews: reviews.map(serializeReview),
+      reviews,
     });
   } catch (error) {
     console.error('Admin list reviews error:', error.message);
