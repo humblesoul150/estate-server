@@ -1,7 +1,10 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const mongoose = require("mongoose");
-const { getPublicProfile } = require("../controllers/userController");
+const {
+  getPublicProfile,
+  getPublicProfilesBatch,
+} = require("../controllers/userController");
 const Users = require("../models/user");
 
 const response = () => ({
@@ -55,5 +58,95 @@ test("public lister profile includes public ratings for an admin-owned listing",
     assert.match(selectedFields, /totalReviews/);
   } finally {
     Users.findById = originalFindById;
+  }
+});
+
+test("batch public profiles deduplicate IDs and respect public contact settings", async () => {
+  const originalFind = Users.find;
+  const firstUserId = new mongoose.Types.ObjectId();
+  const secondUserId = new mongoose.Types.ObjectId();
+  let filter;
+  let selectedFields;
+  Users.find = (query) => {
+    filter = query;
+    return {
+      select: async (fields) => {
+        selectedFields = fields;
+        return [
+          {
+            _id: firstUserId,
+            firstName: "Public",
+            lastName: "Lister",
+            role: "landlord",
+            phoneNumber: "555-0100",
+            email: "private@example.test",
+            publicContact: { showPhone: true, showEmail: false },
+            averageRating: 4.5,
+            totalReviews: 3,
+          },
+          {
+            _id: secondUserId,
+            firstName: "Internal",
+            role: "tenant",
+            password: "must-not-appear",
+          },
+        ];
+      },
+    };
+  };
+
+  try {
+    const res = response();
+    await getPublicProfilesBatch(
+      {
+        body: {
+          userIds: [
+            firstUserId.toString(),
+            firstUserId.toString(),
+            secondUserId.toString(),
+          ],
+        },
+      },
+      res,
+    );
+
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(filter, {
+      _id: { $in: [firstUserId.toString(), secondUserId.toString()] },
+    });
+    assert.match(selectedFields, /publicContact/);
+    assert.equal(res.body.users.length, 1);
+    assert.equal(res.body.users[0].id, firstUserId.toString());
+    assert.equal(res.body.users[0].phoneNumber, "555-0100");
+    assert.equal("email" in res.body.users[0], false);
+    assert.equal("password" in res.body.users[0], false);
+  } finally {
+    Users.find = originalFind;
+  }
+});
+
+test("batch public profiles rejects malformed or oversized ID lists", async () => {
+  const originalFind = Users.find;
+  let findCalled = false;
+  Users.find = () => {
+    findCalled = true;
+    throw new Error("Should not query users for invalid IDs");
+  };
+
+  try {
+    for (const userIds of [[], ["invalid-id"], Array(101).fill(
+      new mongoose.Types.ObjectId().toString(),
+    )]) {
+      const res = response();
+      await getPublicProfilesBatch({ body: { userIds } }, res);
+
+      assert.equal(res.statusCode, 400);
+      assert.deepEqual(res.body, {
+        message: "Provide between 1 and 100 valid lister IDs.",
+      });
+    }
+    assert.equal(findCalled, false);
+  } finally {
+    Users.find = originalFind;
   }
 });

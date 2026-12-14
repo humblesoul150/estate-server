@@ -8,6 +8,7 @@ const SCOPES = new Set([
   "communications:write",
   "support:callback",
 ]);
+const PORTFOLIO_APP_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const digest = (value) => createHash("sha256").update(value, "utf8").digest();
 
@@ -32,12 +33,15 @@ const getPortfolioAppIntegrations = () => {
   }
 
   const seenAppIds = new Set();
+  const seenAppSlugs = new Set();
   const seenKeys = new Set();
   return entries.map((entry) => {
     const allowedFields = [
       "portfolioAppId",
+      "portfolioAppSlug",
       "portfolioApiBaseUrl",
       "portfolioApiKey",
+      "portfolioPlansApiKey",
       "estateApiKey",
       "scopes",
     ];
@@ -49,12 +53,21 @@ const getPortfolioAppIntegrations = () => {
       typeof entry.portfolioAppId !== "string" ||
       !/^[a-f\d]{24}$/i.test(entry.portfolioAppId) ||
       seenAppIds.has(entry.portfolioAppId.toLowerCase()) ||
+      (entry.portfolioAppSlug !== undefined &&
+        (typeof entry.portfolioAppSlug !== "string" ||
+          !PORTFOLIO_APP_SLUG_PATTERN.test(entry.portfolioAppSlug) ||
+          seenAppSlugs.has(entry.portfolioAppSlug))) ||
       typeof entry.portfolioApiBaseUrl !== "string" ||
       typeof entry.portfolioApiKey !== "string" ||
       Buffer.byteLength(entry.portfolioApiKey, "utf8") < 32 ||
+      (entry.portfolioPlansApiKey !== undefined &&
+        (typeof entry.portfolioPlansApiKey !== "string" ||
+          Buffer.byteLength(entry.portfolioPlansApiKey, "utf8") < 32)) ||
       typeof entry.estateApiKey !== "string" ||
       Buffer.byteLength(entry.estateApiKey, "utf8") < 32 ||
       entry.portfolioApiKey === entry.estateApiKey ||
+      (entry.portfolioPlansApiKey !== undefined &&
+        entry.portfolioPlansApiKey === entry.estateApiKey) ||
       !Array.isArray(entry.scopes) ||
       entry.scopes.length === 0 ||
       entry.scopes.some((scope) => !SCOPES.has(scope)) ||
@@ -80,8 +93,15 @@ const getPortfolioAppIntegrations = () => {
     }
     baseUrl.pathname = baseUrl.pathname.replace(/\/+$/, "");
 
+    const portfolioApiFingerprint = digest(entry.portfolioApiKey).toString("hex");
+    const planApiFingerprint = entry.portfolioPlansApiKey
+      ? digest(entry.portfolioPlansApiKey).toString("hex")
+      : null;
     const keyFingerprints = [
-      digest(entry.portfolioApiKey).toString("hex"),
+      portfolioApiFingerprint,
+      ...(planApiFingerprint && planApiFingerprint !== portfolioApiFingerprint
+        ? [planApiFingerprint]
+        : []),
       digest(entry.estateApiKey).toString("hex"),
     ];
     if (
@@ -90,12 +110,17 @@ const getPortfolioAppIntegrations = () => {
       throw failConfig("Integration keys must be unique per app and direction.");
     }
     seenAppIds.add(entry.portfolioAppId.toLowerCase());
+    if (entry.portfolioAppSlug !== undefined) {
+      seenAppSlugs.add(entry.portfolioAppSlug);
+    }
     keyFingerprints.forEach((fingerprint) => seenKeys.add(fingerprint));
 
     return {
       portfolioAppId: entry.portfolioAppId,
+      portfolioAppSlug: entry.portfolioAppSlug || null,
       portfolioApiBaseUrl: baseUrl.toString().replace(/\/+$/, ""),
       portfolioApiKey: entry.portfolioApiKey,
+      portfolioPlansApiKey: entry.portfolioPlansApiKey || null,
       estateApiKey: entry.estateApiKey,
       scopes: [...entry.scopes],
     };
@@ -105,6 +130,11 @@ const getPortfolioAppIntegrations = () => {
 const findPortfolioAppIntegration = (portfolioAppId) =>
   getPortfolioAppIntegrations().find(
     (entry) => entry.portfolioAppId.toLowerCase() === String(portfolioAppId || "").toLowerCase(),
+  ) || null;
+
+const findPortfolioAppIntegrationBySlug = (portfolioAppSlug) =>
+  getPortfolioAppIntegrations().find(
+    (entry) => entry.portfolioAppSlug === portfolioAppSlug,
   ) || null;
 
 const authenticateEstateApiKey = (providedKey) => {
@@ -119,5 +149,6 @@ module.exports = {
   SCOPES,
   authenticateEstateApiKey,
   findPortfolioAppIntegration,
+  findPortfolioAppIntegrationBySlug,
   getPortfolioAppIntegrations,
 };

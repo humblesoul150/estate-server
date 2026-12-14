@@ -121,6 +121,8 @@ const UserSchema = new mongoose.Schema(
     dob: { type: String },
     gender: { type: String, enum: ["male", "female", "other"] },
     phoneNumber: { type: String, unique: true, sparse: true, required: true },
+    termsAcceptedAt: { type: Date },
+    termsAcceptedVersion: { type: String },
     bio: { type: String, trim: true, maxlength: 280, default: "" },
     publicContact: { type: publicContactSchema, default: () => ({}) },
     notificationPreferences: {

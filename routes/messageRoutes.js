@@ -9,6 +9,7 @@ const {
   listConversations,
   claimSupportConversation,
   listMessages,
+  downloadMessageAttachment,
   sendMessage,
   sendAttachment,
   markRead,
@@ -26,6 +27,10 @@ router.get("/conversations", listConversations);
 router.post(
   "/conversations/:conversationId/claim",
   claimSupportConversation,
+);
+router.get(
+  "/conversations/:conversationId/messages/:messageId/attachment",
+  downloadMessageAttachment,
 );
 router.get("/conversations/:conversationId/messages", listMessages);
 router.post(

@@ -70,6 +70,10 @@ The user export accepts `search` and `verification=verified|unverified` alongsid
 
 ## Customer support case creation
 
+Authenticated customers can read their app's Active subscription tiers from `GET /api/users/me/subscription-plans`. See [subscription-tier-integration.md](./subscription-tier-integration.md) for app resolution, Portfolio credentials, and the response contract.
+
+Apps can read published Portfolio legal documents through Estate's public endpoints at `/api/public/apps/:slug/legal-documents` and `/api/public/apps/:slug/legal-documents/:type`. See [public-legal-document-proxy.md](./public-legal-document-proxy.md) for slug configuration and response behavior.
+
 The estate-app-facing case endpoint is `POST /api/support/cases`. It requires the user's normal Bearer JWT, an `Idempotency-Key` header, and a multipart form with `subject`, `description`, and up to five `attachments` images. Subject is limited to 160 characters, description to 4,000 characters, and each image to 5 MB. User profile fields are read from the authenticated account, never accepted from the request.
 
 The server stores the case locally with priority defaulting to lowercase `medium`, uploads images, and records the case as a durable delivery job. A worker selects the app's `portfolioApiBaseUrl` and `portfolioApiKey` from `PORTFOLIO_APP_INTEGRATIONS_JSON` and sends a server-to-server JSON POST to `/api/integrations/support/cases`. Production requires HTTPS. `INTEGRATION_CORS_ALLOWED_ORIGINS` is only a browser CORS allowlist and does not determine the app.

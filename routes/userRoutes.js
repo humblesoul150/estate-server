@@ -17,9 +17,19 @@ const {
   getNotificationPreferences,
   updateNotificationPreferences,
   assignPortfolioApp,
+  getPublicProfilesBatch,
 } = require("../controllers/userController");
 const authMiddleware = require("../middleware/authMiddleware");
 const upload = require("../middleware/uploadMiddleware");
+const {
+  getUserSubscriptionPlans,
+} = require("../controllers/subscriptionPlanController");
+const {
+  createUserSubscription,
+  getCurrentUserSubscription,
+  listUserSubscriptionHistory,
+  requestUserSubscriptionPlanChange,
+} = require("../controllers/subscriptionController");
 
 const router = express.Router();
 
@@ -30,6 +40,16 @@ router.patch("/me/saved/:propertyId", authMiddleware, toggleSavedProperty);
 router.get("/me/search-history", authMiddleware, getSearchHistory);
 router.post("/me/search-history", authMiddleware, addSearchHistory);
 router.delete("/me/search-history", authMiddleware, clearSearchHistory);
+router.get("/me/subscription-plans", authMiddleware, getUserSubscriptionPlans);
+router.post("/me/subscriptions", authMiddleware, createUserSubscription);
+router.get("/me/subscriptions/current", authMiddleware, getCurrentUserSubscription);
+router.get("/me/subscriptions/history", authMiddleware, listUserSubscriptionHistory);
+router.post(
+  "/me/subscriptions/:subscriptionId/plan-change",
+  authMiddleware,
+  requestUserSubscriptionPlanChange,
+);
+router.post("/public/batch", getPublicProfilesBatch);
 router.get(
   "/me/notification-preferences",
   authMiddleware,

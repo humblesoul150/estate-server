@@ -25,6 +25,7 @@ const validRegistration = {
   phone: "+1 (202) 555-0142",
   dob: "01/01/2000",
   gender: "female",
+  acceptedTerms: true,
 };
 
 test("registration rejects invalid phone numbers before database access", async (t) => {
@@ -46,6 +47,33 @@ test("registration rejects invalid phone numbers before database access", async 
 
   assert.equal(res.statusCode, 400);
   assert.match(res.body.message, /valid phone number/i);
+  assert.equal(queried, false);
+});
+
+test("registration rejects missing or false terms acceptance before database access", async (t) => {
+  const originalFindOne = Users.findOne;
+  let queried = false;
+  Users.findOne = () => {
+    queried = true;
+    return Promise.resolve(null);
+  };
+  t.after(() => {
+    Users.findOne = originalFindOne;
+  });
+
+  const { acceptedTerms, ...registrationWithoutConsent } = validRegistration;
+  const requests = [
+    { ...validRegistration, acceptedTerms: false },
+    registrationWithoutConsent,
+  ];
+
+  for (const body of requests) {
+    const res = response();
+    await registerUser({ body }, res);
+
+    assert.equal(res.statusCode, 400);
+    assert.match(res.body.message, /accept the terms/i);
+  }
   assert.equal(queried, false);
 });
 
@@ -79,8 +107,10 @@ test("registration normalizes email and phone and returns the created session", 
   const originalFindOne = Users.findOne;
   const originalSave = Users.prototype.save;
   const originalJwtSecret = process.env.JWT_SECRET;
+  const originalTermsVersion = process.env.TERMS_AND_CONDITIONS_VERSION;
   let savedUser;
   process.env.JWT_SECRET = "test-registration-secret";
+  process.env.TERMS_AND_CONDITIONS_VERSION = "terms-test-v2";
   Users.findOne = () => Promise.resolve(null);
   Users.prototype.save = async function save() {
     savedUser = this;
@@ -94,6 +124,11 @@ test("registration normalizes email and phone and returns the created session", 
     } else {
       process.env.JWT_SECRET = originalJwtSecret;
     }
+    if (originalTermsVersion === undefined) {
+      delete process.env.TERMS_AND_CONDITIONS_VERSION;
+    } else {
+      process.env.TERMS_AND_CONDITIONS_VERSION = originalTermsVersion;
+    }
   });
 
   const res = response();
@@ -102,6 +137,8 @@ test("registration normalizes email and phone and returns the created session", 
   assert.equal(res.statusCode, 201);
   assert.equal(savedUser.email, "ada@example.com");
   assert.equal(savedUser.phoneNumber, "+12025550142");
+  assert.ok(savedUser.termsAcceptedAt instanceof Date);
+  assert.equal(savedUser.termsAcceptedVersion, "terms-test-v2");
   assert.equal(res.body.user.phoneNumber, "+12025550142");
   assert.equal(typeof res.body.token, "string");
 });

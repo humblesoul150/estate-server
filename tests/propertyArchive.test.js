@@ -135,6 +135,7 @@ test("public marketplace serializes published properties once", async () => {
       serializationCount += 1;
       return {
         _id: "published-property",
+        ownerId: "published-owner",
         listings: this.listings,
         units: [],
       };
@@ -156,6 +157,7 @@ test("public marketplace serializes published properties once", async () => {
     assert.equal(serializationCount, 1);
     assert.equal(res.body.properties.length, 1);
     assert.equal(res.body.properties[0]._id, "published-property");
+    assert.equal(res.body.properties[0].ownerId, "published-owner");
     assert.deepEqual(res.body.properties[0].listings, propertyDocument.listings);
   } finally {
     Property.find = originalFind;

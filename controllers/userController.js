@@ -22,6 +22,33 @@ const {
   findPortfolioAppIntegration,
 } = require("../utils/portfolioAppIntegrations");
 
+const PUBLIC_LISTER_ROLES = new Set(["admin", "landlord", "propertyManager"]);
+const PUBLIC_PROFILE_FIELDS =
+  "firstName lastName email phoneNumber role avatar bio publicContact createdAt averageRating totalReviews ratingCount lastReviewedAt";
+
+const serializePublicProfile = (user) => {
+  const profile = {
+    id: String(user._id),
+    firstName: user.firstName,
+    lastName: user.lastName,
+    role: user.role,
+    avatar: { url: user.avatar?.url },
+    bio: user.bio || "",
+    createdAt: user.createdAt,
+    averageRating: Number(user.averageRating ?? 0),
+    totalReviews: Number(user.totalReviews ?? 0),
+    ratingCount: Number(user.ratingCount ?? 0),
+    lastReviewedAt: user.lastReviewedAt || null,
+  };
+  if (user.publicContact?.showPhone && user.phoneNumber) {
+    profile.phoneNumber = user.phoneNumber;
+  }
+  if (user.publicContact?.showEmail && user.email) {
+    profile.email = user.email;
+  }
+  return profile;
+};
+
 const uploadBuffer = (buffer, options) =>
   new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
@@ -707,36 +734,58 @@ exports.getPublicProfile = async (req, res) => {
     }
 
     const user = await Users.findById(req.params.userId).select(
-      "firstName lastName email phoneNumber role avatar bio publicContact createdAt averageRating totalReviews ratingCount lastReviewedAt",
+      PUBLIC_PROFILE_FIELDS,
     );
-    if (!user || !["admin", "landlord", "propertyManager"].includes(user.role)) {
+    if (!user || !PUBLIC_LISTER_ROLES.has(user.role)) {
       return res.status(404).json({ message: "Lister profile not found" });
     }
 
-    const profile = {
-      id: String(user._id),
-      firstName: user.firstName,
-      lastName: user.lastName,
-      role: user.role,
-      avatar: { url: user.avatar?.url },
-      bio: user.bio || "",
-      createdAt: user.createdAt,
-      averageRating: Number(user.averageRating ?? 0),
-      totalReviews: Number(user.totalReviews ?? 0),
-      ratingCount: Number(user.ratingCount ?? 0),
-      lastReviewedAt: user.lastReviewedAt || null,
-    };
-    if (user.publicContact?.showPhone && user.phoneNumber) {
-      profile.phoneNumber = user.phoneNumber;
-    }
-    if (user.publicContact?.showEmail && user.email) {
-      profile.email = user.email;
-    }
-
-    return res.status(200).json({ user: profile });
+    return res.status(200).json({ user: serializePublicProfile(user) });
   } catch (error) {
     console.error("Public lister profile lookup failed:", error.message);
     return res.status(500).json({ message: "Unable to load lister profile" });
+  }
+};
+
+exports.getPublicProfilesBatch = async (req, res) => {
+  const userIds = req.body?.userIds;
+  if (
+    !Array.isArray(userIds) ||
+    userIds.length === 0 ||
+    userIds.length > 100 ||
+    userIds.some(
+      (userId) =>
+        typeof userId !== "string" ||
+        !mongoose.Types.ObjectId.isValid(userId),
+    )
+  ) {
+    return res.status(400).json({
+      message: "Provide between 1 and 100 valid lister IDs.",
+    });
+  }
+
+  try {
+    const uniqueIds = [...new Set(userIds)];
+    const users = await Users.find({ _id: { $in: uniqueIds } }).select(
+      PUBLIC_PROFILE_FIELDS,
+    );
+    const profilesById = new Map(
+      users
+        .filter((user) => PUBLIC_LISTER_ROLES.has(user.role))
+        .map((user) => {
+          const profile = serializePublicProfile(user);
+          return [profile.id, profile];
+        }),
+    );
+
+    return res.status(200).json({
+      users: uniqueIds
+        .map((userId) => profilesById.get(userId))
+        .filter(Boolean),
+    });
+  } catch (error) {
+    console.error("Public lister profiles lookup failed:", error.message);
+    return res.status(500).json({ message: "Unable to load lister profiles" });
   }
 };
 

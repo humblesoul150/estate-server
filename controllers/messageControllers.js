@@ -1,4 +1,6 @@
 const mongoose = require("mongoose");
+const axios = require("axios");
+const path = require("node:path");
 const { Readable } = require("stream");
 const Conversation = require("../models/converation");
 const Message = require("../models/message");
@@ -429,6 +431,112 @@ exports.listMessages = async (req, res) => {
     hasMore,
     nextCursor: hasMore ? messages[0]?._id || null : null,
   });
+};
+
+exports.downloadMessageAttachment = async (req, res) => {
+  const { conversationId, messageId } = req.params;
+  if (
+    !mongoose.isValidObjectId(conversationId) ||
+    !mongoose.isValidObjectId(messageId)
+  ) {
+    return res.status(400).json({ message: "Invalid attachment reference." });
+  }
+
+  const userId = String(req.user.userId);
+  try {
+    const conversation = await Conversation.findOne({
+      _id: conversationId,
+      $or: [
+        { participants: userId },
+        { type: "support", supportAssignee: userId },
+      ],
+    }).select("_id");
+    if (!conversation) {
+      return res.status(404).json({ message: "Attachment not found." });
+    }
+
+    const message = await Message.findOne({
+      _id: messageId,
+      conversation: conversationId,
+      deleted: { $ne: true },
+    }).select("attachment messageType");
+    const attachment = message?.attachment;
+    if (!attachment?.publicId) {
+      return res.status(404).json({ message: "Attachment not found." });
+    }
+
+    const resourceTypeByMessageType = {
+      image: "image",
+      video: "video",
+      file: "raw",
+    };
+    const resourceType =
+      attachment.resourceType || resourceTypeByMessageType[message.messageType];
+    if (!["image", "video", "raw"].includes(resourceType)) {
+      return res.status(404).json({ message: "Attachment not found." });
+    }
+
+    const fileName = String(attachment.fileName || `attachment-${messageId}`)
+      .split(/[\\/]/)
+      .pop()
+      .replace(/[\u0000-\u001f\u007f"]/g, "_")
+      .slice(0, 180);
+    const mimeType =
+      typeof attachment.mimeType === "string" &&
+      /^[\w.+-]+\/[\w.+-]+$/.test(attachment.mimeType)
+        ? attachment.mimeType
+        : "application/octet-stream";
+    const format =
+      path.extname(fileName).slice(1) ||
+      path.extname(String(attachment.publicId)).slice(1) ||
+      "bin";
+    const downloadUrl = cloudinary.utils.private_download_url(
+      attachment.publicId,
+      format,
+      {
+        resource_type: resourceType,
+        type: "upload",
+        attachment: true,
+        expires_at: Math.floor(Date.now() / 1000) + 5 * 60,
+      },
+    );
+    const upstream = await axios.get(downloadUrl, {
+      responseType: "stream",
+      timeout: 30_000,
+      maxRedirects: 5,
+    });
+
+    res.status(200);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.attachment(fileName);
+    res.setHeader("Content-Type", mimeType);
+
+    upstream.data.on("error", (error) => {
+      logger.error("Cloudinary attachment stream failed", {
+        messageId,
+        code: error.code || "STREAM_ERROR",
+      });
+      if (!res.headersSent) {
+        res.status(502).json({ message: "Unable to download attachment." });
+      } else {
+        res.destroy();
+      }
+    });
+    res.on("close", () => {
+      if (!res.writableEnded) upstream.data.destroy();
+    });
+    upstream.data.pipe(res);
+  } catch (error) {
+    logger.error("Unable to prepare chat attachment download", {
+      messageId,
+      code: error.code || "ATTACHMENT_DOWNLOAD_ERROR",
+      upstreamStatus: error.response?.status,
+    });
+    return res.status(502).json({
+      message: "The attachment service is temporarily unavailable.",
+    });
+  }
 };
 
 exports.sendMessage = async (req, res) => {

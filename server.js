@@ -221,6 +221,7 @@ const notificationRoutes = require("./routes/notificationRoutes");
 const integrationRoutes = require("./routes/integrationRoutes");
 const supportCaseRoutes = require("./routes/supportCaseRoutes");
 const feedbackRoutes = require("./routes/feedbackRoutes");
+const publicLegalDocumentProxyRoutes = require("./routes/publicLegalDocumentProxyRoutes");
 
 //use routes
 app.use("/api", reviewRoutes);
@@ -230,6 +231,7 @@ app.use("/api/properties", propertyRoutes);
 app.use("/api/deals", dealRoutes);
 app.use("/api/support", supportCaseRoutes);
 app.use("/api/feedback", feedbackRoutes);
+app.use("/api/public/apps", publicLegalDocumentProxyRoutes);
 app.use("/api", messageRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/v1", integrationRoutes);

@@ -252,6 +252,7 @@ exports.registerUser = async (req, res) => {
       dob,
       phone,
       coordinates,
+      acceptedTerms,
     } = req.body || {};
     const normalizedFirstName =
       typeof firstName === "string" ? firstName.trim() : "";
@@ -266,6 +267,13 @@ exports.registerUser = async (req, res) => {
     const normalizedGender = typeof gender === "string" ? gender : "";
     const normalizedDob = typeof dob === "string" ? dob.trim() : "";
     const accountRole = role || "user";
+
+    if (acceptedTerms !== true) {
+      return res.status(400).json({
+        success: false,
+        message: "You must accept the Terms & Conditions to create an account.",
+      });
+    }
 
     if (
       !normalizedFirstName ||
@@ -358,6 +366,9 @@ exports.registerUser = async (req, res) => {
       dob: normalizedDob,
       gender: normalizedGender,
       phoneNumber: normalizedPhone,
+      termsAcceptedAt: new Date(),
+      termsAcceptedVersion:
+        process.env.TERMS_AND_CONDITIONS_VERSION || "1",
       coordinates: coordinates
         ? { long: coordinates.long, lat: coordinates.lat }
         : { long: null, lat: null },
